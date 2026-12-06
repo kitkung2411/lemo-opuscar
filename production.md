@@ -70,6 +70,7 @@ export HF_HOME=/projects/sandbox/.tools/hf-cache
 | ชั้นเสียง | ambience + foley (ทุก action มีเสียง) + ดนตรี |
 | เสียงพูด vs ดนตรี | compress เสียงพูดก่อน แล้วให้เสียงพูดดังกว่าดนตรี **ประมาณ 10 dB (RMS)** |
 | Ducking | ดนตรีลดลงใต้เสียงพูดและ foley สำคัญ |
+| เสียงปากกา/ดินสอบนกระดาษ | **50% ของระดับเดิม (gain 0.5, −6 dB)** ทั้งเส้น เส้นร่าง ตัวอักษร การลงสี และเสียงแตะของปลายปากกา (ไม่รวมเสียงเลื่อนกระดาษ เสียงเหรียญ) ตั้งเป็นค่าคงที่ `PENCIL_GAIN = 0.5` ใน `mix.py` · ใช้ตั้งแต่ `card-pay-later` (6 ธ.ค. 2026) |
 | ย่านเบส | 20–120 Hz ประมาณ −3 dB เทียบส่วนอื่น, ไม่ใช้ pad ต่ำกว่า MIDI 48 |
 | Loudness master | two-pass loudnorm **−14 LUFS**, LRA 11, TP −1.2 → limiter −1.6 dBFS (oversample 4×) → ต้องได้ true peak ≤ −1 dB (mux.sh encode เสียงซ้ำเองสูงสุด 3 ครั้ง) |
 | Codec เสียง | AAC **256 kbps, 48 kHz** |

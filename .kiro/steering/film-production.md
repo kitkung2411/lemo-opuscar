@@ -15,6 +15,11 @@ Apply to every new film made in this repo, from the film after `films/supp-card/
 - Stay inside the style's sound palette in `styles/<slug>/STYLE.md` (§ Sound palette); vary within it, and write down in `TREATMENT.md` which score this film uses and how it differs from the previous film's.
 - Keep the mix rules: voice about 10 dB (RMS) above the music, music ducks under speech, master −14 LUFS.
 
+## Pencil / pen foley level
+- Play the sound of pen or pencil on paper at **50% of the level the style's demo mix uses (gain 0.5, −6 dB)**. This covers lines, construction lines, lettering, colouring and the lead tick at each touch-down. It does not cover gestures, punches or object sounds (coins and the like). Set by the user on 6 Dec 2026, starting with `films/card-pay-later/`.
+- In `mix.py`, keep it as one constant, `PENCIL_GAIN = 0.5`, multiplied into the summed pencil layers and the tap clicks. Don't fold it into the per-layer gains, so the value stays easy to find and change.
+- Check it before delivery: render the mix once more with `PENCIL_GAIN = 0` and compare. The pencil stem (mix − mix without pencil) should measure 6 dB below the demo-level stem.
+
 ## Carried-over defaults
 - 9:16 (1080×1920), Thai narration and burned-in subtitles, no storyboard stop unless asked.
 - Draw the real things the topic is about (cards, coins, bills, statements, calendars), no metaphors.
