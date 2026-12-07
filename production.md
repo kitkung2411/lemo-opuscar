@@ -44,7 +44,7 @@ export HF_HOME=/projects/sandbox/.tools/hf-cache
 | ขนาดเฟรม | **1080×1920 (9:16)** ส่ง `--size 1080x1920` ให้ทุกเครื่องมือ render | steering |
 | Frame rate | **24 fps** (ถ้า `STYLE.md` กำหนดค่าอื่น ใช้ค่านั้นทั้ง `--fps` และ `mux.sh`) | DIRECTOR §1 |
 | Render workers | **4** (`--workers 4`; 6 ตัว timeout กับ Tablet Sketch) | steering |
-| ขอบปลอดภัยสำหรับ Reels | **ซ้าย 96 px, ขวา 24 px** (`SAFE_L = 96`, `SAFE_R = 24`): เนื้อหาและคำบรรยายทั้งหมดขยับเข้าจากขอบซ้าย เพราะ Reels ซูมภาพและกินขอบซ้าย · ใช้ตั้งแต่ `loan-rejected` (7 ธ.ค. 2026) | steering |
+| การจัดเฟรม | **ค่าเดิม**: ไม่ขยับเนื้อหาจากขอบ คำบรรยายเริ่มที่ x = 56 px · ขอบปลอดภัย Reels (ซ้าย 96 / ขวา 24 px) ที่ใช้ใน `loan-rejected` **ยกเลิกแล้ว** ตั้งแต่ `no-payslip` (7 ธ.ค. 2026) | steering |
 | Codec ภาพ | H.264 `libx264`, `-preset slow`, **CRF 19**, `yuv420p`, `+faststart` | mux.sh |
 | สี | ค่าเริ่มต้น full range / bt470bg; ตั้ง `LEMO_COLOR=bt709` เพื่อได้ bt709 limited range มาตรฐาน | mux.sh |
 | Grain | อาร์กิวเมนต์ที่ 5 ของ `mux.sh` (ค่าเริ่มต้น 2; **0** สำหรับสไตล์ pixel/vector; พื้นสว่างใช้น้อยลง) | mux.sh, TECHNIQUE §6 |
