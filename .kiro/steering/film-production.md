@@ -15,6 +15,12 @@ Apply to every new film made in this repo, from the film after `films/supp-card/
 - Stay inside the style's sound palette in `styles/<slug>/STYLE.md` (§ Sound palette); vary within it, and write down in `TREATMENT.md` which score this film uses and how it differs from the previous film's.
 - Keep the mix rules: voice about 10 dB (RMS) above the music, music ducks under speech, master −14 LUFS.
 
+## Reels safe margin (left edge)
+- Instagram/Facebook Reels zoom the 9:16 video slightly and crop a little off the left edge. Keep every drawing, note and subtitle clear of it, in every film from `films/loan-rejected/` on (set by the user on 7 Dec 2026).
+- Values, in pixels of the 1080×1920 frame: **`SAFE_L = 96`** on the left, **`SAFE_R = 24`** on the right.
+- Page films (the Tablet Sketch engine): apply the margin inside `cam(t)` so it holds in every shot. Scale the zoom by `k = (W − (SAFE_L + SAFE_R)·SX) / W`, then shift the camera so the content moves right by `(SAFE_L − SAFE_R)/2·SX` pixels. Paper grain still fills the whole frame, so no border shows. Subtitles start at `x = SAFE_L·SX`, and their maximum width is `W − (SAFE_L + 40)·SX`.
+- Check it: in the contact sheet, no letter, line or subtitle chip may come within 96 px of the left edge, including at the whole-page ending.
+
 ## Pencil / pen foley level
 - Play the sound of pen or pencil on paper at **50% of the level the style's demo mix uses (gain 0.5, −6 dB)**. This covers lines, construction lines, lettering, colouring and the lead tick at each touch-down. It does not cover gestures, punches or object sounds (coins and the like). Set by the user on 6 Dec 2026, starting with `films/card-pay-later/`.
 - In `mix.py`, keep it as one constant, `PENCIL_GAIN = 0.5`, multiplied into the summed pencil layers and the tap clicks. Don't fold it into the per-layer gains, so the value stays easy to find and change.
