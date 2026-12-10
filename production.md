@@ -44,6 +44,7 @@ export HF_HOME=/projects/sandbox/.tools/hf-cache
 | ขนาดเฟรม | **1080×1920 (9:16)** ส่ง `--size 1080x1920` ให้ทุกเครื่องมือ render | steering |
 | Frame rate | **24 fps** (ถ้า `STYLE.md` กำหนดค่าอื่น ใช้ค่านั้นทั้ง `--fps` และ `mux.sh`) | DIRECTOR §1 |
 | Render workers | **4** (`--workers 4`; 6 ตัว timeout กับ Tablet Sketch) | steering |
+| เริ่ม session ใหม่ | `sh .kiro/film-tools/sandbox-setup.sh` (ครั้งเดียว) แล้ว `. .kiro/film-tools/env.sh` ทุกคำสั่ง · คลิปใหม่: `sh .kiro/film-template/new-film.sh <name>` · ซอร์สคลิปเก่า: `.kiro/film-archive/<name>/` | steering |
 | การจัดเฟรม | **ค่าเดิม**: ไม่ขยับเนื้อหาจากขอบ คำบรรยายเริ่มที่ x = 56 px · ขอบปลอดภัย Reels (ซ้าย 96 / ขวา 24 px) ที่ใช้ใน `loan-rejected` **ยกเลิกแล้ว** ตั้งแต่ `no-payslip` (7 ธ.ค. 2026) | steering |
 | Codec ภาพ | H.264 `libx264`, `-preset slow`, **CRF 19**, `yuv420p`, `+faststart` | mux.sh |
 | สี | ค่าเริ่มต้น full range / bt470bg; ตั้ง `LEMO_COLOR=bt709` เพื่อได้ bt709 limited range มาตรฐาน | mux.sh |

@@ -1,0 +1,18 @@
+สินเชื่อเงินสด vs บัตรกดเงินสด ต่างกันยังไง? — credits for third-party material
+
+Voice
+- Narration: ElevenLabs text-to-speech, voice "GarnGluay" (W2zHAa9mXG1beuuELFLS), model eleven_v4, generated with the
+  user's own ElevenLabs account. Use is subject to the ElevenLabs terms for that account's plan.
+
+Fonts (SIL Open Font License 1.1; licence files in fonts/)
+- Sriracha, Cadson Demak — https://github.com/google/fonts/tree/main/ofl/sriracha (page lettering)
+- Mali, Cadson Demak — https://github.com/google/fonts/tree/main/ofl/mali (subtitles)
+
+Music samples (all CC0 1.0)
+- VSCO 2 Community Edition (Versilian Studios): flute, clarinet, cello section pizzicato, tambourine
+
+Score, foley, drawings and animation: made in code for this film (procedural; no third-party recordings or images).
+Speech check: faster-whisper large-v3-turbo (MIT), used for checking only; not in the film.
+
+Facts: see FACTS.md (Thairath Money, citing the Bank of Thailand and ttb; KTC).
+The card, notes and credit line in the film are fictional; no real brand or logo appears.

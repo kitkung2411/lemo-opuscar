@@ -1,0 +1,603 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>ผ่อน 0% ธนาคารได้อะไร?</title>
+<style>
+@font-face{font-family:SR;src:url(fonts/Sriracha-Regular.ttf);font-display:block}
+@font-face{font-family:ML;src:url(fonts/Mali-SemiBold.ttf);font-display:block}
+html,body{margin:0;background:#f3eadb;overflow:hidden}
+canvas{display:block}
+</style></head>
+<body><canvas id="c"></canvas>
+<script>
+// «ผ่อน 0% ธนาคารได้อะไร?» · Tablet Sketch Explainer, 9:16, one timeline (88 s).
+// Opens on "0%" up close; who pays whom; ten installment boxes; a magnifier over the hidden price; the verdict written last.
+// One cream page (world units 0–1200 × 0–2300) drawn into buffers at 1.8×, placed on screen by a two-finger camera.
+// Pencil = stamped dots + pressure + a paper-grain threshold; colour blocks sit under the pencil, shifted down-right,
+// revealed along a back-and-forth path; a re-registered block erases the old colour first. Thai lettering is revealed
+// grapheme cluster by cluster along the line (vowels and tone marks stay on their consonant), through the same threshold.
+// Every frame renders on its own; finished marks are cached only for speed. ?from=&to= renders a stretch; ?clean=1 hides
+// the stylus and subtitles.
+const W = innerWidth || 1080, H = innerHeight || 1920, FPS = 24, FULL = 88.0;
+const QS = new URLSearchParams(location.search);
+const FROM = +(QS.get('from') ?? 0), TO = +(QS.get('to') ?? FULL), CLEAN = QS.get('clean') === '1';
+const cv = document.getElementById('c'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d');
+const SX = W / 1080;   // layout is designed for 1080×1920; other sizes scale the camera
+
+// ---------- canvas domain (world units) and buffer resolution ----------
+const X0 = -260, Y0 = -220, DW = 1720, DH = 2880, S = 1.8;
+const BW = Math.round(DW * S), BH = Math.round(DH * S);
+const PX = x => (x - X0) * S, PY = y => (y - Y0) * S;
+
+// ---------- palette ----------
+const C = {
+  paper: '#f3eadb', graphite: '#43362e', light: '#a8998a', coral: '#dc6a4c', mustard: '#f1c04f',
+  card: '#8fb0d6', cardDk: '#6f90b8', bag: '#d6b07f', bagDk: '#b88f5e', awning: '#e8a08a', wood: '#c79c70', woodDk: '#a97f56',
+  bank: '#b3c9a4', bankDk: '#8fa985', coin: '#e9c55c', coinDk: '#c9a23f', slip: '#dfe6e8', calRed: '#e58a72',
+  free: '#a8d5bf', freeDk: '#7fb89d', debt: '#e7826b', debtDk: '#c9624d'
+};
+const hex = c => [parseInt(c.slice(1, 3), 16) / 255, parseInt(c.slice(3, 5), 16) / 255, parseInt(c.slice(5, 7), 16) / 255];
+
+// ---------- seeded randomness and noise ----------
+function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+let R = mulberry(20261209);
+const rnd = (a = 0, b = 1) => a + (b - a) * R();
+function h2(x, y) { let n = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; }
+function vn(x, y) { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = h2(xi, yi), b = h2(xi + 1, yi), c = h2(xi, yi + 1), d = h2(xi + 1, yi + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
+const n1 = (s, seed) => vn(s, seed * 13.7);
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+const lerp = (a, b, t) => a + (b - a) * t;
+const eio = t => { t = clamp(t); return t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+const eo = t => 1 - Math.pow(1 - clamp(t), 3);
+const TAU = Math.PI * 2;
+
+// ---------- paper grain (buffer resolution, fixed to the canvas) ----------
+let GRAIN, GRAIN2;
+function buildGrain() {
+  const N = BW * BH, wn = new Float32Array(N), tmp = new Float32Array(N);
+  GRAIN = new Float32Array(N); GRAIN2 = new Float32Array(N);
+  const GK = 1.5 / S;
+  for (let i = 0; i < N; i++) wn[i] = h2(Math.floor(i % BW * GK) * 3 + 11, Math.floor((i / BW | 0) * GK) * 7 + 5);
+  for (let y = 0; y < BH; y++) { const o = y * BW; for (let x = 0; x < BW; x++) tmp[o + x] = (wn[o + Math.max(0, x - 1)] + wn[o + x] + wn[o + Math.min(BW - 1, x + 1)]) / 3; }
+  for (let y = 0; y < BH; y++) { const a = Math.max(0, y - 1) * BW, b = y * BW, c = Math.min(BH - 1, y + 1) * BW;
+    for (let x = 0; x < BW; x++) {
+      const fine = (tmp[a + x] + tmp[b + x] + tmp[c + x]) / 3;
+      const gx = x * GK, gy = y * GK, g = 0.45 * fine * 1.6 - 0.22 + 0.35 * vn(gx / 2.3 + gy * 0.35 / 2.3, gy / 1.6) + 0.2 * vn(gx / 7, gy / 7);
+      GRAIN[b + x] = g; GRAIN2[b + x] = vn(gx / 90, gy / 90) * 0.6 + vn(gx / 23, gy / 23) * 0.4;
+    } }
+  let m = 0, v = 0, n = 0; for (let i = 0; i < N; i += 7) { m += GRAIN[i]; n++; } m /= n; for (let i = 0; i < N; i += 7) v += (GRAIN[i] - m) ** 2; v = Math.sqrt(v / n);
+  for (let i = 0; i < N; i++) GRAIN[i] = clamp(0.5 + (GRAIN[i] - m) / v * 0.2);
+}
+
+// ---------- drawing targets ----------
+const LAYERS = { light: { col: hex(C.light), alpha: 0.55 }, graph: { col: hex(C.graphite), alpha: 0.95 }, coral: { col: hex(C.coral), alpha: 0.95 } };
+const ORDER = ['light', 'graph', 'coral'];
+function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function mkTarget() { const fc = mkCanvas(BW, BH); return { L: { light: new Float32Array(BW * BH), graph: new Float32Array(BW * BH), coral: new Float32Array(BW * BH) }, fc, fx: fc.getContext('2d', { willReadFrequently: true }) }; }
+let CACHE, WORK, TG, cacheK = 0;
+const WC = mkCanvas(BW, BH), wx = WC.getContext('2d');
+const TMP = mkCanvas(900, 900), tx = TMP.getContext('2d', { willReadFrequently: true });
+const TMP2 = mkCanvas(900, 900), tx2 = TMP2.getContext('2d');
+function tmpSize(c, w, h) { if (c.width < w || c.height < h) { c.width = Math.max(c.width, w); c.height = Math.max(c.height, h); } }
+
+// ---------- geometry ----------
+function spline(P, step = 2) {
+  if (P.length < 2) return P.slice();
+  const out = [];
+  for (let i = 0; i < P.length - 1; i++) {
+    const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
+    const n = Math.max(1, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step));
+    for (let k = 0; k < n; k++) { const t = k / n, t2 = t * t, t3 = t2 * t;
+      out.push([0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)]); }
+  }
+  out.push(P[P.length - 1]); return out;
+}
+function resample(P, step) {
+  const out = [P[0].slice()]; let acc = 0;
+  for (let i = 1; i < P.length; i++) { let [x0, y0] = P[i - 1]; const [x1, y1] = P[i]; let d = Math.hypot(x1 - x0, y1 - y0);
+    while (acc + d >= step) { const t = (step - acc) / d; x0 += (x1 - x0) * t; y0 += (y1 - y0) * t; out.push([x0, y0]); d = Math.hypot(x1 - x0, y1 - y0); acc = 0; }
+    acc += d; }
+  return out;
+}
+function ell(cx, cy, rx, ry, rot = 0, a0 = 0, a1 = TAU, n = 64, wob = 0) { const P = [], c = Math.cos(rot), s = Math.sin(rot);
+  for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n, k = 1 + wob * Math.sin(2 * a), x = rx * Math.cos(a) * k, y = ry * Math.sin(a) * k; P.push([cx + x * c - y * s, cy + x * s + y * c]); } return P; }
+function rotP(P, cx, cy, a) { const c = Math.cos(a), s = Math.sin(a); return P.map(([x, y]) => [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c]); }
+function bbox(P) { let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (const [x, y] of P) { if (x < a) a = x; if (y < b) b = y; if (x > c) c = x; if (y > d) d = y; } return [a, b, c, d]; }
+function centroid(P) { let x = 0, y = 0; for (const p of P) { x += p[0]; y += p[1]; } return [x / P.length, y / P.length]; }
+function rrect(x0, y0, x1, y1, r, n = 6) {   // rounded rectangle, clockwise, closed implicitly
+  const P = [], cs = [[x1 - r, y0 + r, -Math.PI / 2], [x1 - r, y1 - r, 0], [x0 + r, y1 - r, Math.PI / 2], [x0 + r, y0 + r, Math.PI]];
+  for (const [cx, cy, a0] of cs) for (let i = 0; i <= n; i++) { const a = a0 + Math.PI / 2 * i / n; P.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); }
+  return P;
+}
+function roughen(P, amp = 1.6) {
+  const seed = rnd(0, 999), D = resample(P.concat([P[0]]), 3), N = D.length, out = [];
+  for (let i = 0; i < N; i++) { const a = D[(i - 1 + N) % N], b = D[(i + 1) % N]; let tx_ = b[0] - a[0], ty = b[1] - a[1]; const l = Math.hypot(tx_, ty) || 1; tx_ /= l; ty /= l;
+    const s = i * 3, off = amp * ((n1(s / 30, seed) - 0.5) * 1.6 + (n1(s / 4, seed + 5) - 0.5) * 0.9 + (h2(i, seed | 0) - 0.5) * 0.5);
+    out.push([D[i][0] - ty * off, D[i][1] + tx_ * off]); }
+  return out;
+}
+function plen(P) { let s = 0; for (let i = 1; i < P.length; i++) s += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return s; }
+function along(P, d) {
+  for (let i = 1; i < P.length; i++) { const l = Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); if (d <= l) { const u = l ? d / l : 0; return [lerp(P[i - 1][0], P[i][0], u), lerp(P[i - 1][1], P[i][1], u)]; } d -= l; }
+  return P[P.length - 1].slice();
+}
+function polyPath(c, P, k = 1, ox = 0, oy = 0) { c.moveTo(P[0][0] * k + ox, P[0][1] * k + oy); for (let i = 1; i < P.length; i++) c.lineTo(P[i][0] * k + ox, P[i][1] * k + oy); c.closePath(); }
+
+// ---------- the timeline of marks ----------
+const EL = [];
+let GHOST = false;   // marks already on the page when the film starts: no stylus, no sound
+function addEl(e) { e.d = Math.max(e.d, 1 / FPS); if (GHOST) { e.kind = 'none'; delete e.nib; } EL.push(e); return e.t0 + e.d; }
+
+function PEN(pts, o, t0, d) {
+  const lay = o.layer || 'graph';
+  const w = (o.w ?? 3.0) * 1.18, wob = o.wob ?? 0.8, press = o.p ?? 1, ta = o.ta ?? 0.18, tb = o.tb ?? 0.22, seed = rnd(0, 999);
+  let P = o.smooth === false ? pts : spline(pts, 2); P = resample(P, 0.55); if (P.length < 2) return t0;
+  const N = P.length, tot = (N - 1) * 0.55, st = new Float32Array(N * 4), nib = [];
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (let i = 0; i < N; i++) {
+    const a = P[Math.max(0, i - 2)], b = P[Math.min(N - 1, i + 2)]; let tx_ = b[0] - a[0], ty = b[1] - a[1]; const l = Math.hypot(tx_, ty) || 1; tx_ /= l; ty /= l;
+    const s = i * 0.55, off = wob * ((n1(s / 38, seed) - 0.5) * 2 + (n1(s / 9, seed + 3) - 0.5) * 0.5);
+    const qx = P[i][0] - ty * off, qy = P[i][1] + tx_ * off;
+    let p = Math.pow(clamp(s / (tot * ta + 1e-3)), 0.55) * Math.pow(clamp((tot - s) / (tot * tb + 1e-3)), 0.55);
+    p = press * (0.12 + 0.88 * p) * (0.82 + 0.18 * n1(s / 22, seed + 7));
+    const r = w * 0.5 * (0.5 + 0.5 * p) * S, cx = PX(qx), cy = PY(qy);
+    st[i * 4] = cx; st[i * 4 + 1] = cy; st[i * 4 + 2] = r; st[i * 4 + 3] = 0.3 + 0.7 * p;
+    x0 = Math.min(x0, cx - r); y0 = Math.min(y0, cy - r); x1 = Math.max(x1, cx + r); y1 = Math.max(y1, cy + r);
+    if (i % 8 === 0 || i === N - 1) nib.push([qx, qy]);
+  }
+  const bx0 = Math.max(0, Math.floor(x0 - 2)), by0 = Math.max(0, Math.floor(y0 - 2)), bx1 = Math.min(BW - 1, Math.ceil(x1 + 2)), by1 = Math.min(BH - 1, Math.ceil(y1 + 2));
+  const bw = bx1 - bx0 + 1, bh = by1 - by0 + 1;
+  return addEl({ t0, d, kind: lay === 'light' ? 'light' : (o.kind || 'pencil'), wx: centroid(nib), nibPts: nib,
+    nib: p => nib[Math.min(nib.length - 1, Math.floor(clamp(p) * (nib.length - 1)))],
+    apply(prog) {
+      const n = prog >= 1 ? N : Math.floor(prog * N); if (n < 2) return;
+      const B = new Float32Array(bw * bh);
+      for (let i = 0; i < n; i++) {
+        const cx = st[i * 4] - bx0, cy = st[i * 4 + 1] - by0, r = st[i * 4 + 2], val = st[i * 4 + 3];
+        const ix0 = Math.max(0, Math.floor(cx - r - 1)), ix1 = Math.min(bw - 1, Math.ceil(cx + r + 1)), iy0 = Math.max(0, Math.floor(cy - r - 1)), iy1 = Math.min(bh - 1, Math.ceil(cy + r + 1));
+        for (let y = iy0; y <= iy1; y++) { const dy = y + 0.5 - cy, row = y * bw; for (let x = ix0; x <= ix1; x++) { const dx = x + 0.5 - cx, cov = r - Math.sqrt(dx * dx + dy * dy) + 0.5; if (cov <= 0) continue; const v = (cov > 1 ? 1 : cov) * val; if (v > B[row + x]) B[row + x] = v; } }
+      }
+      const buf = TG.L[lay];
+      for (let y = 0; y < bh; y++) { const row = y * bw, o = (y + by0) * BW + bx0; for (let x = 0; x < bw; x++) { const v = B[row + x]; if (v) { const k = o + x; buf[k] = buf[k] + v - buf[k] * v; } } }
+    } });
+}
+const closed = P => P.concat([P[0], P[1]]);
+
+// colour block, under the pencil, shifted down-right, ragged; revealed along a back-and-forth path; replace = re-register
+function BLOB(poly, col, o, t0, d) {
+  const dx = o.dx ?? 8, dy = o.dy ?? 6, Q = roughen(poly.map(([x, y]) => [x + dx, y + dy]), o.amp ?? 1.6);
+  const holes = (o.holes || []).map(h => h.map(([x, y]) => [x + dx, y + dy])), cuts = o.cuts || [];
+  const [a, b, c, e] = bbox(Q);
+  const ang = o.ang ?? -0.5, sp = o.sp ?? 10, ca = Math.cos(ang), sa = Math.sin(ang);
+  const RQ = Q.map(([x, y]) => [x * ca + y * sa, -x * sa + y * ca]), [, rb, , re] = bbox(RQ);
+  const path = []; let dir = 1, rows = 0;
+  for (let v = rb + sp * 0.5; v < re; v += sp) {
+    let lo = 1e9, hi = -1e9;
+    for (let i = 0; i < RQ.length; i++) { const p = RQ[i], q = RQ[(i + 1) % RQ.length]; if ((p[1] - v) * (q[1] - v) <= 0 && p[1] !== q[1]) { const u = (v - p[1]) / (q[1] - p[1]), x = p[0] + (q[0] - p[0]) * u; lo = Math.min(lo, x); hi = Math.max(hi, x); } }
+    if (lo > hi) continue;
+    const ends = dir > 0 ? [lo - 2 + rnd(-3, 2), hi + 2 + rnd(-2, 3)] : [hi + 2 + rnd(-2, 3), lo - 2 + rnd(-3, 2)];
+    for (const u of ends) path.push([u * ca - v * sa, u * sa + v * ca]);
+    dir = -dir; rows++;
+  }
+  const L = plen(path), stop = o.stop ?? 1, alpha = o.a ?? 0.92;
+  const x0 = Math.max(0, Math.floor(PX(a) - 14)), y0 = Math.max(0, Math.floor(PY(b) - 14)), x1 = Math.min(BW, Math.ceil(PX(c) + 14)), y1 = Math.min(BH, Math.ceil(PY(e) + 14)), w = x1 - x0, h = y1 - y0;
+  const toT = P => P.map(([x, y]) => [PX(x) - x0, PY(y) - y0]);
+  const QT = toT(Q), HT = holes.map(toT), CT = cuts.map(toT), PT = toT(path);
+  const reveal = (cx_, pr) => { cx_.globalCompositeOperation = 'destination-in'; cx_.lineCap = 'round'; cx_.lineJoin = 'round'; cx_.lineWidth = sp * 1.9 * S; cx_.strokeStyle = '#000';
+    cx_.beginPath(); let left = pr * L; cx_.moveTo(PT[0][0], PT[0][1]);
+    for (let i = 1; i < PT.length && left > 0; i++) { const l = Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); const u = Math.min(1, left / l); cx_.lineTo(lerp(PT[i - 1][0], PT[i][0], u), lerp(PT[i - 1][1], PT[i][1], u)); left -= l; }
+    cx_.stroke(); };
+  return addEl({ t0, d, kind: 'color', wx: [(a + c) / 2, (b + e) / 2], stop, path,
+    nib: p => path.length ? along(path, clamp(p) * stop * L) : [(a + c) / 2, (b + e) / 2],
+    apply(prog) {
+      const pr = clamp(prog) * stop; if (pr <= 0) return;
+      tmpSize(TMP, w, h); tx.setTransform(1, 0, 0, 1, 0, 0); tx.clearRect(0, 0, w, h);
+      tx.save(); tx.fillStyle = col; tx.beginPath(); polyPath(tx, QT); tx.fill();
+      tx.globalCompositeOperation = 'destination-out'; tx.fillStyle = '#000';
+      for (const P of HT.concat(CT)) { tx.beginPath(); polyPath(tx, P); tx.fill(); }
+      if (pr < 1 && PT.length) reveal(tx, pr);
+      tx.restore();
+      if (o.replace) {
+        tmpSize(TMP2, w, h); tx2.setTransform(1, 0, 0, 1, 0, 0); tx2.clearRect(0, 0, w, h); tx2.save();
+        tx2.fillStyle = '#000'; tx2.strokeStyle = '#000'; tx2.lineWidth = 9 * S; tx2.lineJoin = 'round'; tx2.beginPath(); polyPath(tx2, QT); tx2.fill(); tx2.stroke();
+        if (pr < 1 && PT.length) reveal(tx2, pr);
+        tx2.restore();
+        const f0 = TG.fx; f0.save(); f0.globalCompositeOperation = 'destination-out'; f0.drawImage(TMP2, 0, 0, w, h, x0, y0, w, h); f0.restore();
+      }
+      const f = TG.fx; f.save(); f.globalCompositeOperation = 'multiply'; f.globalAlpha = alpha; f.drawImage(TMP, 0, 0, w, h, x0, y0, w, h); f.restore();
+    } });
+}
+
+// ---------- Thai pencil lettering: revealed cluster by cluster along the line ----------
+const SEG = new Intl.Segmenter('th', { granularity: 'grapheme' });
+const mctx = mkCanvas(10, 10).getContext('2d');
+function TXT(s, x, y, size, o, t0, d) {
+  o = o || {};
+  const f = o.f || 'SR'; mctx.font = `${size}px ${f}`;
+  let tot = mctx.measureText(s).width;
+  if (o.maxW && tot > o.maxW) { size *= o.maxW / tot; mctx.font = `${size}px ${f}`; tot = mctx.measureText(s).width; }
+  const segs = [...SEG.segment(s)], xs = segs.map(g => mctx.measureText(s.slice(0, g.index)).width); xs.push(tot);
+  const rot = o.rot || 0, lay = o.layer || 'graph', k = o.k ?? 0.82, c0 = Math.cos(rot), s0 = Math.sin(rot);
+  const toW = (u, v) => [x + u * c0 - v * s0, y + u * s0 + v * c0];
+  const pad = size * 0.35, padR = size * 1.1, cor = [[-pad, -size * 1.25], [tot + padR, -size * 1.25], [-pad, size * 0.6], [tot + padR, size * 0.6]].map(([u, v]) => toW(u, v));
+  const [ba, bb, bc, bd] = bbox(cor);
+  const x0 = Math.max(0, Math.floor(PX(ba))), y0 = Math.max(0, Math.floor(PY(bb))), x1 = Math.min(BW, Math.ceil(PX(bc))), y1 = Math.min(BH, Math.ceil(PY(bd))), w = x1 - x0, h = y1 - y0;
+  const T = { s, x, y, size, f, rot, tot, xs, segs,
+    box: [x - size * 0.05, y - size * 0.95, x + tot + size * 0.05, y + size * 0.35],
+    span(sub) { const i = s.indexOf(sub); mctx.font = `${size}px ${f}`; return [x + mctx.measureText(s.slice(0, i)).width, x + mctx.measureText(s.slice(0, i + sub.length)).width]; } };
+  const e = { t0, d: d ?? tot / 700, kind: 'write', T, wx: toW(tot / 2, -size * 0.3),
+    nib: p => { const u = clamp(p) * tot; return toW(u, -size * 0.34 + size * 0.2 * Math.sin(u / size * 11)); },
+    apply(prog) {
+      let Rr = clamp(prog) * tot; if (Rr <= 0) return;
+      if (prog >= 1) Rr = tot + padR;
+      tmpSize(TMP, w, h); tx.setTransform(1, 0, 0, 1, 0, 0); tx.clearRect(0, 0, w, h);
+      tx.save(); tx.setTransform(S, 0, 0, S, -X0 * S - x0, -Y0 * S - y0); tx.translate(x, y); tx.rotate(rot);
+      tx.beginPath(); tx.rect(-pad, -size * 1.4, Rr + pad, size * 2.2); tx.clip();
+      tx.font = `${size}px ${f}`; tx.fillStyle = '#000'; tx.textBaseline = 'alphabetic'; tx.fillText(s, 0, 0);
+      tx.restore();
+      const id = tx.getImageData(0, 0, w, h).data, buf = TG.L[lay];
+      for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) { const a = id[(yy * w + xx) * 4 + 3]; if (a) { const v = a / 255 * k, q = (yy + y0) * BW + xx + x0; buf[q] = buf[q] + v - buf[q] * v; } }
+    } };
+  addEl(e); return e;
+}
+
+// ---------- parts ----------
+function circleStroke(cx, cy, r, o, t0, d) {
+  const a0 = o.a0 ?? rnd(0, TAU), turn = o.turn ?? 1.07, ry = o.ry ?? r;
+  return PEN(ell(cx, cy, r, ry, o.rot || 0, a0, a0 + TAU * turn, Math.max(16, r * 0.7 | 0)), { w: o.w ?? 2.6, layer: o.layer, ta: 0.1, tb: 0.12, wob: o.wob ?? 0.5, p: o.p, kind: o.kind }, t0, d);
+}
+function arrow(P, o, t0, d) {
+  const lay = o.layer || 'coral', w = o.w ?? 5.0;
+  const Sp = spline(P, 2); let t = PEN(P, { w, layer: lay, ta: 0.08, tb: 0.06, wob: 0.7 }, t0, d * 0.78);
+  const e = Sp[Sp.length - 1], f = Sp[Math.max(0, Sp.length - 9)], a = Math.atan2(e[1] - f[1], e[0] - f[0]), L = o.head ?? 26;
+  const sides = [1, -1].map(sg => { const b = a + Math.PI + sg * 0.5; return [[e[0] + Math.cos(b) * L, e[1] + Math.sin(b) * L], [e[0] + Math.cos(b) * L * 0.5 + rnd(-1, 1), e[1] + Math.sin(b) * L * 0.5], [e[0], e[1]]]; });
+  t = PEN(sides[0], { w: w * 0.9, layer: lay, ta: 0.4, tb: 0.05, wob: 0.3 }, t, d * 0.11);
+  return PEN(sides[1], { w: w * 0.9, layer: lay, ta: 0.4, tb: 0.05, wob: 0.3 }, t, d * 0.11);
+}
+function quad(p0, p1, p2, n = 24) { const P = []; for (let i = 0; i <= n; i++) { const t = i / n, u = 1 - t; P.push([u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1]]); } return P; }
+function tag(s, x, y, size, t0) {   // a small labelled pill: the word, then a light pencil round box around it
+  const e = TXT(s, x, y, size, { k: 0.8 }, t0, 0.26);
+  const [a, b] = [x - 16, y - size * 0.95], [c, d] = [x + e.T.tot + 16, y + size * 0.4];
+  PEN(closed(rrect(a, b, c, d, (d - b) / 2, 5)), { w: 2.2, smooth: false, ta: 0.05, tb: 0.05, wob: 0.5 }, t0 + 0.28, 0.2);
+  return e;
+}
+
+// ---------- parts for this film ----------
+function cross(x, y, r, t0) {
+  PEN([[x - r, y - r], [x + r, y + r]], { layer: 'coral', w: 6.0, ta: 0.1, tb: 0.1 }, t0, 0.08);
+  return PEN([[x + r, y - r], [x - r, y + r]], { layer: 'coral', w: 6.0, ta: 0.1, tb: 0.1 }, t0 + 0.1, 0.08);
+}
+function tick(x, y, s, t0) { return PEN([[x - s, y - s * 0.1], [x - s * 0.3, y + s * 0.6], [x + s, y - s * 0.9]], { layer: 'coral', w: 5.4, ta: 0.1, tb: 0.2 }, t0, 0.14); }
+const chipUnder = (T, sub, padX = 14) => { const [u0, u1] = T.span(sub); return [[u0 - padX, T.y - T.size * 0.92], [u1 + padX, T.y - T.size * 0.96], [u1 + padX + 3, T.y + T.size * 0.3], [u0 - padX - 2, T.y + T.size * 0.34]]; };
+
+// ---------- the page ----------
+const CUE = {}; let VOC = null, CAM = [], SFX = [], DYN = [];
+function buildPage() {
+  R = mulberry(20261209);
+  Object.assign(C, { sand: '#e9dbb8', tag: '#f3d9a4', phone: '#b9c3cc', screen: '#cfe3dc', held: '#cbc3b6', heldDk: '#aaa093' });
+
+  // ================= A · "0%", the question, the example (0–10 s) =================
+  TXT('0%', 420, 252, 150, { layer: 'coral', k: 0.95 }, 0.25, 0.60);
+  TXT('ผ่อน', 130, 252, 120, { k: 0.86 }, 1.95, 0.40);
+  const t2 = TXT('ธนาคารได้อะไร?', 130, 384, 104, { k: 0.86 }, 2.42, 0.80);
+  const [m0, m1] = t2.T.span('ได้อะไร');
+  BLOB([[m0 - 6, 316], [m1 + 6, 312], [m1 + 10, 396], [m0 - 8, 400]], C.mustard, { dx: 12, dy: 10, a: 0.86, amp: 2.6, ang: -0.12, sp: 14 }, 3.30, 0.20);
+  PEN([[134, 422], [360, 414], [560, 424], [700, 416]], { layer: 'coral', w: 6.5, ta: 0.06, tb: 0.25, wob: 1.1 }, 3.54, 0.14);
+  const ph = rotP(rrect(150, 470, 320, 760, 22), 235, 615, -0.04), phs = rotP(rrect(166, 504, 304, 712, 8, 3), 235, 615, -0.04);
+  PEN(closed(ph), { w: 3.2, smooth: false, ta: 0.03, tb: 0.04 }, 5.45, 0.36);
+  PEN(closed(phs), { w: 2.2, smooth: false }, 5.83, 0.14);
+  PEN(rotP([[212, 738], [258, 738]], 235, 615, -0.04), { w: 2.6 }, 5.99, 0.04);
+  BLOB(ph, C.phone, { holes: [phs], sp: 10 }, 6.06, 0.18); BLOB(phs, C.screen, { sp: 9 }, 6.26, 0.10);
+  const tg = [[392, 520], [690, 520], [710, 576], [690, 632], [392, 632]];
+  PEN([[300, 520], [340, 548], [396, 574]], { w: 2.0, p: 0.8 }, 6.50, 0.10);
+  PEN(closed(tg), { w: 3.0, smooth: false, ta: 0.03, tb: 0.04 }, 6.62, 0.30);
+  circleStroke(414, 576, 9, { w: 2.2 }, 6.94, 0.05);
+  BLOB(tg, C.tag, { sp: 10, holes: [ell(414, 576, 9, 9, 0, 0, TAU, 12)] }, 7.02, 0.18);
+  TXT('24,000 บาท', 436, 594, 48, {}, 7.24, 0.40);
+  TXT('ผ่อน 10 เดือน', 392, 700, 52, {}, 7.80, 0.40);
+  tag('ตัวอย่าง', 410, 760, 34, 8.30);
+
+  // ================= B · who pays whom (10.7–38.9 s) =================
+  // the shop
+  const scal = []; for (let i = 0; i < 4; i++) { const cx = 360 - (i + 0.5) * 60; for (let j = 0; j <= 8; j++) { const a = Math.PI * j / 8; scal.push([cx + 30 * Math.cos(a), 930 + 18 * Math.sin(a)]); } }
+  const awn = [[130, 870], [350, 870], [360, 930]].concat(scal).concat([[120, 930]]);
+  PEN(closed(awn), { w: 3.0, smooth: false, ta: 0.03, tb: 0.04 }, 10.80, 0.26);
+  for (let i = 1; i < 4; i++) PEN([[130 + 55 * i, 870], [120 + 60 * i, 930]], { w: 2.0, p: 0.85 }, 11.08 + i * 0.03, 0.025);
+  PEN([[140, 940], [142, 1066]], { w: 2.6 }, 11.20, 0.05); PEN([[342, 940], [340, 1066]], { w: 2.6 }, 11.26, 0.05);
+  const ctr = [[126, 1000], [356, 1000], [356, 1068], [126, 1068]];
+  PEN(closed(ctr), { w: 3.0, smooth: false }, 11.32, 0.16);
+  for (const k of [0, 2]) BLOB([[130 + 55 * k, 870], [130 + 55 * (k + 1), 870], [120 + 60 * (k + 1), 932], [120 + 60 * k, 932]], C.awning, { sp: 8 }, 11.52 + k * 0.03, 0.06);
+  BLOB(ctr, C.wood, { sp: 9 }, 11.66, 0.10);
+  TXT('ร้าน', 196, 846, 54, {}, 11.80, 0.16);
+  // the bank
+  const ped = [[488, 940], [600, 890], [712, 940]];
+  PEN(closed(ped), { w: 3.0, smooth: false }, 11.98, 0.22);
+  PEN(closed([[494, 940], [706, 940], [706, 958], [494, 958]]), { w: 2.6, smooth: false }, 12.22, 0.08);
+  [520, 573, 627, 680].forEach((x, i) => PEN(closed([[x - 9, 960], [x + 9, 960], [x + 9, 1040], [x - 9, 1040]]), { w: 2.2, smooth: false }, 12.32 + i * 0.06, 0.05));
+  PEN(closed([[480, 1042], [720, 1042], [720, 1060], [480, 1060]]), { w: 2.8, smooth: false }, 12.58, 0.08);
+  BLOB([[488, 940], [600, 890], [712, 940], [706, 958], [494, 958]], C.bank, { sp: 9 }, 12.68, 0.12);
+  BLOB([[480, 1042], [720, 1042], [720, 1060], [480, 1060]], C.bank, { sp: 8 }, 12.82, 0.05);
+  TXT('ธนาคาร', 524, 1110, 50, {}, 12.90, 0.20);
+  arrow(quad([520, 900], [440, 830], [352, 870]), { layer: 'graph', w: 3.4, head: 20 }, 13.14, 0.30);
+  TXT('24,000 ทันที', 340, 806, 46, {}, 13.46, 0.36);
+  // the customer
+  const cc = rotP(rrect(880, 930, 1060, 1040, 12), 970, 985, -0.08), ccc = rotP(rrect(900, 950, 930, 974, 4, 2), 970, 985, -0.08);
+  PEN(closed(cc), { w: 3.0, smooth: false }, 14.10, 0.30); PEN(closed(ccc), { w: 2.0, smooth: false }, 14.42, 0.05);
+  PEN(rotP([[900, 1010], [1000, 1010]], 970, 985, -0.08), { w: 2.4 }, 14.50, 0.05);
+  BLOB(cc, C.card, { holes: [ccc], sp: 9 }, 14.58, 0.16); BLOB(ccc, C.mustard, { dx: 4, dy: 3, sp: 5 }, 14.76, 0.03);
+  TXT('ลูกค้า', 900, 914, 46, {}, 14.82, 0.18);
+  const repay = quad([900, 1050], [820, 1120], [726, 1048]);
+  arrow(repay, { layer: 'graph', w: 3.4, head: 20 }, 15.10, 0.30);
+  for (let i = 0; i < 10; i++) { const p = along(repay, plen(repay) * (0.1 + i * 0.08)); circleStroke(p[0], p[1] + 26, 8, { w: 2.0 }, 15.50 + i * 0.055, 0.045); }
+  for (let i = 0; i < 10; i++) { const p = along(repay, plen(repay) * (0.1 + i * 0.08)); BLOB(ell(p[0], p[1] + 26, 8, 8, 0, 0, TAU, 12), C.coin, { dx: 3, dy: 2, sp: 4 }, 16.08 + i * 0.02, 0.02); }
+  SFX.push({ t: 15.5, type: 'coins', d: 0.55, pan: 0.4 });
+  TXT('2,400 × 10 เดือน', 740, 1190, 44, {}, 16.40, 0.50);
+  // the fee the shop pays: the bank's income
+  arrow(quad([300, 1080], [400, 1150], [490, 1066]), {}, 19.50, 0.34);
+  TXT('ค่าธรรมเนียม', 130, 1196, 54, { layer: 'coral', k: 0.95 }, 19.90, 0.44);
+  TXT('ค่ารูดบัตร ≈ 1.5–3.5% ต่อรายการ', 130, 1258, 42, {}, 24.20, 0.70);
+  TXT('+ ค่าแผนผ่อน (แล้วแต่ร้าน)', 130, 1312, 40, {}, 30.12, 0.60);
+  TXT('ร้านยอม: ขายง่ายขึ้น', 720, 1262, 38, {}, 34.20, 0.50);
+  TXT('ลูกค้าซื้อมากขึ้น', 720, 1310, 38, {}, 34.80, 0.40);
+  arrow([[1080, 1320], [1086, 1280], [1090, 1236]], { layer: 'coral', w: 3.6, head: 16 }, 35.30, 0.20);
+
+  // ================= C · the slip (40–57 s) =================
+  TXT('คนที่จ่ายพลาด', 130, 1462, 56, {}, 40.20, 0.50);
+  const BX = i => 130 + i * 95, BOX = i => [[BX(i), 1500], [BX(i) + 86, 1500], [BX(i) + 86, 1576], [BX(i), 1576]];
+  for (let i = 0; i < 10; i++) PEN(closed(BOX(i)), { w: 2.6, smooth: false, ta: 0.05, tb: 0.05 }, 40.80 + i * 0.09, 0.08);
+  for (let i = 0; i < 10; i++) TXT(String(i + 1), BX(i) + 30, 1554, 34, { k: 0.75 }, 41.75 + i * 0.03, 0.03);
+  for (let i = 0; i < 3; i++) BLOB(BOX(i), C.free, { sp: 9, ang: -0.4 }, 42.20 + i * 0.12, 0.10);
+  cross(BX(3) + 43, 1538, 26, 44.40);
+  CUE.cross = 44.5;
+  for (let i = 3; i < 10; i++) BLOB(BOX(i), C.debt, { sp: 9, ang: Math.PI / 2 }, 45.20 + (i - 3) * 0.14, 0.12);
+  TXT('0% หลุด', 470, 1650, 56, { layer: 'coral', k: 0.95 }, 46.30, 0.36);
+  TXT('บัตรเครดิต', 130, 1716, 46, {}, 48.20, 0.30);
+  TXT('≤ 16% ต่อปี', 440, 1716, 50, { layer: 'coral', k: 0.95 }, 48.60, 0.40);
+  TXT('บัตรกดเงินสด', 130, 1780, 46, {}, 52.86, 0.34);
+  TXT('≤ 25% ต่อปี', 440, 1780, 50, { layer: 'coral', k: 0.95 }, 53.30, 0.40);
+
+  // ================= D · the hidden price, under a magnifier (58–67 s) =================
+  tag('ตัวอย่าง', 146, 1846, 34, 58.10);
+  const tA = [[130, 1876], [520, 1876], [540, 1940], [520, 2004], [130, 2004]], tB = [[640, 1876], [1040, 1876], [1060, 1940], [1040, 2004], [640, 2004]];
+  PEN(closed(tA), { w: 3.0, smooth: false }, 58.50, 0.30);
+  BLOB(tA, C.tag, { sp: 10 }, 58.82, 0.16);
+  TXT('ราคาเงินสด', 150, 1924, 40, {}, 59.00, 0.30);
+  TXT('22,900', 150, 1986, 60, {}, 59.34, 0.30);
+  PEN(closed(tB), { w: 3.0, smooth: false }, 59.80, 0.30);
+  BLOB(tB, C.tag, { sp: 10 }, 60.12, 0.16);
+  TXT('ราคาผ่อน 0%', 660, 1924, 40, {}, 60.30, 0.30);
+  TXT('24,000', 660, 1986, 60, {}, 60.64, 0.30);
+  PEN([[330, 2020], [330, 2040], [850, 2040], [850, 2020]], { w: 2.4, smooth: false }, 61.10, 0.20);
+  // the magnifier: lens around the difference, then the handle
+  PEN(ell(560, 2092, 128, 58, 0, 3.4, 3.4 + TAU * 1.04, 56), { w: 4.0, ta: 0.05, tb: 0.06 }, 63.40, 0.36);
+  PEN([[668, 2128], [724, 2168]], { w: 8.0, ta: 0.1, tb: 0.1 }, 63.78, 0.10);
+  BLOB(ell(560, 2092, 122, 52, 0, 0, TAU, 40), '#e8f0ef', { sp: 10, a: 0.6 }, 63.92, 0.10);
+  TXT('+1,100', 466, 2114, 58, { layer: 'coral', k: 0.95 }, 64.06, 0.36);
+  TXT('= ดอกเบี้ยที่ซ่อนอยู่', 712, 2106, 42, {}, 64.50, 0.60);
+  CUE.mag = 63.9;
+
+  // ================= E · the credit limit (67.3–73 s) =================
+  TXT('วงเงิน 30,000 (ตัวอย่าง)', 130, 2186, 40, {}, 67.50, 0.50);
+  const LB = [[130, 2206], [1070, 2204], [1070, 2262], [130, 2264]], held = [[130, 2206], [882, 2205], [882, 2263], [130, 2264]];
+  PEN(closed(LB), { w: 3.0, smooth: false }, 68.34, 0.36);
+  BLOB(held, C.held, { ang: -Math.PI / 2, sp: 12 }, 68.52, 0.70);
+  PEN([[882, 2200], [882, 2268]], { w: 2.6 }, 69.26, 0.05);
+  TXT('ถูกกัน 24,000', 300, 2248, 40, { k: 0.86 }, 69.40, 0.40);
+  TXT('เหลือ 6,000', 896, 2248, 36, {}, 69.90, 0.30);
+  TXT('จ่ายจริงเดือนละ 2,400', 680, 2186, 36, { layer: 'coral', k: 0.95 }, 67.90, 0.40);
+
+  // ================= the verdict, beside the question (74–83 s) =================
+  // a small balance, tipped: the side that slipped is heavier
+  PEN([[1000, 448], [1000, 532]], { w: 3.0 }, 74.20, 0.08);
+  PEN([[970, 534], [1030, 534]], { w: 3.0 }, 74.30, 0.05);
+  PEN([[936, 456], [1068, 480]], { w: 3.0 }, 74.38, 0.10);
+  PEN(ell(936, 470, 26, 10, 0, 0, Math.PI, 12), { w: 2.4 }, 74.50, 0.06);
+  PEN(ell(1068, 496, 26, 10, 0, 0, Math.PI, 12), { w: 2.4 }, 74.58, 0.06);
+  BLOB(ell(1068, 498, 24, 8, 0, 0, Math.PI, 12).concat([[1044, 498]]), C.debt, { sp: 5, dx: 3, dy: 2 }, 74.66, 0.04);
+  tick(758, 562, 18, 74.80);
+  const win = TXT('ได้เปรียบ', 790, 582, 50, { k: 0.9 }, 75.00, 0.36);
+  BLOB(chipUnder(win.T, 'ได้เปรียบ'), C.free, { sp: 10, ang: -0.3, amp: 2 }, 75.40, 0.18);
+  TXT('จ่ายตรงทุกงวด', 756, 632, 36, {}, 75.70, 0.40);
+  TXT('ราคาเท่าเงินสด', 756, 676, 36, {}, 76.20, 0.40);
+  cross(764, 730, 15, 79.50);
+  const lose = TXT('เสียเปรียบ', 790, 746, 50, { layer: 'coral', k: 0.95 }, 79.80, 0.40);
+  TXT('จ่ายพลาด', 756, 790, 36, {}, 80.30, 0.30);
+  TXT('ซื้อเกินตัวเพราะ "0%"', 756, 832, 34, {}, 80.70, 0.50);
+  CUE.done = 81.3;
+
+  // ================= camera =================
+  CAM = [
+    { t: 0.00, x: 530, y: 210, z: 2.20, r: -1.5, k: 'd' },
+    { t: 0.95, x: 532, y: 212, z: 2.16, r: -1.4, k: 'd' },
+    { t: 1.90, x: 600, y: 520, z: 1.05, r: -0.4, k: 'g' },     // pinch out: the question and the example
+    { t: 9.90, x: 602, y: 524, z: 1.06, r: -0.3, k: 'd' },
+    { t: 10.80, x: 600, y: 1040, z: 1.08, r: 1.0, k: 'g' },    // tilt down: who pays whom
+    { t: 38.90, x: 604, y: 1044, z: 1.09, r: 0.8, k: 'd' },
+    { t: 39.90, x: 600, y: 1600, z: 1.08, r: -0.8, k: 'g' },   // the slip
+    { t: 44.40, x: 602, y: 1600, z: 1.09, r: -0.8, k: 'd' },
+    { t: 44.56, x: BX(3) + 40, y: 1550, z: 1.40, r: -0.8, k: 'p' },   // punch in on the ✕
+    { t: 45.30, x: 600, y: 1610, z: 1.08, r: -0.6, k: 'g' },
+    { t: 57.20, x: 604, y: 1614, z: 1.09, r: -0.6, k: 'd' },
+    { t: 58.10, x: 600, y: 1980, z: 1.08, r: 0.6, k: 'g' },    // the two tags
+    { t: 63.40, x: 602, y: 1984, z: 1.09, r: 0.6, k: 'd' },
+    { t: 63.90, x: 580, y: 2080, z: 1.55, r: 0.6, k: 'p' },    // punch in on the magnifier
+    { t: 64.80, x: 600, y: 2000, z: 1.08, r: 0.4, k: 'g' },
+    { t: 66.80, x: 602, y: 2004, z: 1.09, r: 0.4, k: 'd' },
+    { t: 67.50, x: 600, y: 2060, z: 1.08, r: 0.0, k: 'g' },    // the credit limit
+    { t: 73.20, x: 602, y: 2064, z: 1.09, r: 0.0, k: 'd' },
+    { t: 74.10, x: 900, y: 660, z: 1.55, r: -0.5, k: 'g' },    // the verdict, beside the question
+    { t: 83.40, x: 904, y: 664, z: 1.56, r: -0.4, k: 'd' },
+    { t: 84.60, x: 600, y: 1200, z: 0.66, r: 0.0, k: 'g' },    // the whole page
+    { t: FULL, x: 600, y: 1200, z: 0.66, r: 0.0, k: 'd' }];
+  CAM.forEach((b, i) => { if (i && (b.k === 'g' || b.k === 'p' || b.k === 'i' || b.k === 'f') && b.t > CAM[i - 1].t) SFX.push({ t: CAM[i - 1].t, type: b.k === 'p' ? 'punch' : 'gesture', d: b.t - CAM[i - 1].t, pan: 0 }); });
+}
+
+// ---------- camera ----------
+const gease = u => 0.45 * eio(u) + 0.55 * eo(u);
+const sstep = x => { x = clamp(x); return x * x * (3 - 2 * x); };
+function cam(t) {
+  let i = 0; while (i < CAM.length - 2 && t >= CAM[i + 1].t) i++;
+  const a = CAM[i], b = CAM[i + 1], span = b.t - a.t, u0 = span > 1e-6 ? clamp((t - a.t) / span) : 1;
+  const u = b.k === 'g' ? gease(u0) : b.k === 'i' ? Math.pow(u0, 2.0) : b.k === 'p' ? eo(u0) : eio(u0);
+  let x = lerp(a.x, b.x, u), y = lerp(a.y, b.y, u);
+  if (b.k === 'f') { const p = b.fn(t), w = sstep(u0 / 0.2) * (1 - sstep((u0 - 0.85) / 0.15)); x = lerp(x, p[0], w); y = lerp(y, p[1], w); }
+  return { x, y, z: Math.exp(lerp(Math.log(a.z), Math.log(b.z), u)) * SX, r: lerp(a.r, b.r, u) * Math.PI / 180 };
+}
+function toScreen(c, x, y) { const dx = (x - c.x) * c.z, dy = (y - c.y) * c.z, cs = Math.cos(c.r), sn = Math.sin(c.r); return [W / 2 + dx * cs - dy * sn, H / 2 + dx * sn + dy * cs]; }
+function toWorld(c, X, Y) { const dx = X - W / 2, dy = Y - H / 2, cs = Math.cos(-c.r), sn = Math.sin(-c.r); return [c.x + (dx * cs - dy * sn) / c.z, c.y + (dx * sn + dy * cs) / c.z]; }
+
+// ---------- stylus ----------
+let NIBS = [];
+const OFF = [W + 180, H + 300];
+function stylusAt(t) {
+  const c = cam(t); let act = null;
+  for (const e of NIBS) if (t >= e.t0 && t < e.t0 + e.d) act = e;
+  if (act) { const p = act.nib((t - act.t0) / act.d); return { P: toScreen(c, p[0], p[1]), lift: 0 }; }
+  let prev = null, next = null;
+  for (const e of NIBS) { if (e.t0 + e.d <= t && (!prev || e.t0 + e.d >= prev.t0 + prev.d)) prev = e; if (e.t0 > t && (!next || e.t0 < next.t0)) next = e; }
+  const ta = prev ? prev.t0 + prev.d : -9, tb = next ? next.t0 : 1e9, gap = tb - ta;
+  const pa = prev ? toScreen(c, ...prev.nib(1)) : OFF, pb = next ? toScreen(c, ...next.nib(0)) : OFF;
+  if (gap > 1.1 || !prev || !next) {
+    if (prev && t - ta < 0.45) { const u = eio((t - ta) / 0.45); return { P: [lerp(pa[0], OFF[0], u), lerp(pa[1], OFF[1], u)], lift: Math.min(1, u * 2) }; }
+    if (next && tb - t < 0.45) { const u = eio(1 - (tb - t) / 0.45); return { P: [lerp(OFF[0], pb[0], u), lerp(OFF[1], pb[1], u)], lift: Math.min(1, (1 - u) * 2) }; }
+    return null;
+  }
+  const u = (t - ta) / gap;
+  return { P: [lerp(pa[0], pb[0], eio(u)), lerp(pa[1], pb[1], eio(u))], lift: Math.sin(Math.PI * u) * clamp(gap / 0.3, 0.25, 1) };
+}
+function drawStylus(t) {
+  const n = stylusAt(t); if (!n) return;
+  const [X, Y] = n.P, n2 = stylusAt(t + 1 / 48), lean = n2 ? clamp((n2.P[0] - X) * 0.004, -0.06, 0.06) : 0;
+  const ang = 0.98 + lean, d = [Math.cos(ang), Math.sin(ang)], nn = [-d[1], d[0]], h0 = 4 + n.lift * 26;
+  const P = (s, o) => [X + d[0] * s + nn[0] * o, Y + d[1] * s + nn[1] * o];
+  const body = (k = 0) => { const L = 640, rw = 13, sh = s => [k * (h0 + s * 0.05) * 0.9, k * (h0 + s * 0.05) * 0.35];
+    return [[0, 0], [12, -2.6], [46, -rw], [L, -rw], [L + 8, -rw * 0.6], [L + 8, rw * 0.6], [L, rw], [46, rw], [12, 2.6]].map(([s, o]) => { const q = P(s, o), e = sh(s); return [q[0] + e[0], q[1] + e[1]]; }); };
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = 'rgba(120,98,76,0.16)'; ctx.beginPath(); polyPath(ctx, body(1)); ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = '#fbf8f2'; ctx.beginPath(); polyPath(ctx, body(0)); ctx.fill();
+  ctx.fillStyle = '#ebe5da'; ctx.beginPath(); polyPath(ctx, [P(46, 4), P(640, 4), P(640, 13), P(46, 13)]); ctx.fill();
+  ctx.fillStyle = '#ddd6cb'; ctx.beginPath(); polyPath(ctx, [P(12, -2.6), P(46, -13), P(46, 13), P(12, 2.6)]); ctx.fill();
+  ctx.fillStyle = '#4a3f37'; ctx.beginPath(); polyPath(ctx, [P(0, 0), P(12, -2.6), P(12, 2.6)]); ctx.fill();
+  ctx.strokeStyle = '#c9bdab'; ctx.lineWidth = 1.3; ctx.lineJoin = 'round'; ctx.beginPath(); polyPath(ctx, body(0)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(...P(46, -13)); ctx.lineTo(...P(46, 13)); ctx.stroke();
+  ctx.restore();
+}
+
+// ---------- subtitles: a paper chip (cream strip over a darker offset block), Thai, wiped in like a colour block ----------
+const SUB_RIGHT = {};
+function wrapLines(s, maxW) {
+  if (ctx.measureText(s).width <= maxW) return [s];
+  const sp = [...s.matchAll(/ /g)].map(m => m.index); let best = null;
+  for (const i of sp) { const a = s.slice(0, i), b = s.slice(i + 1), m = Math.max(ctx.measureText(a).width, ctx.measureText(b).width); if (!best || m < best[0]) best = [m, a, b]; }
+  return best ? [best[1], best[2]] : [s];
+}
+function drawSubs(t) {
+  if (!VOC) return;
+  const q = VOC.find(c => t >= c.t0 && t < c.t1); if (!q) return;
+  const fin = clamp((t - q.t0) / 0.2), fout = clamp((q.t1 - t) / 0.18), fs = 46 * SX;
+  ctx.save();
+  ctx.font = `${fs}px ML`;
+  const lines = wrapLines(q.sub, W - 200 * SX), tw = Math.max(...lines.map(l => ctx.measureText(l).width));
+  const w = tw + 60 * SX, lh = fs * 1.42, h = lines.length * lh + 30 * SX, x = SUB_RIGHT[q.id] ? W - 56 * SX - w : 56 * SX, y = H - 64 * SX - h;
+  ctx.globalAlpha = fout;
+  ctx.beginPath(); ctx.rect(x - 20, y - 20, (w + 40) * eo(fin), h + 40); ctx.clip();
+  ctx.fillStyle = '#e4d6bd'; ctx.globalAlpha = fout * 0.78; ctx.beginPath(); ctx.roundRect(x + 10, y + 9, w, h, 12); ctx.fill();
+  ctx.fillStyle = '#fbf7ee'; ctx.globalAlpha = fout * 0.96; ctx.beginPath(); ctx.roundRect(x, y, w, h, 12); ctx.fill();
+  ctx.globalAlpha = fout * clamp((t - q.t0 - 0.08) / 0.18); ctx.fillStyle = '#43362e'; ctx.textBaseline = 'alphabetic';
+  lines.forEach((l, i) => ctx.fillText(l, x + 30 * SX, y + 15 * SX + lh * (i + 0.74)));
+  ctx.restore();
+}
+
+// ---------- composite ----------
+let IMG = null;   // one full-size buffer, reused (a buffer per visible size would leak as the camera moves)
+function composite(c) {
+  const cs = [[0, 0], [W, 0], [0, H], [W, H]].map(([X, Y]) => toWorld(c, X, Y));
+  const [a, b, cc, d] = bbox(cs);
+  const x0 = Math.max(0, Math.floor(PX(a)) - 2), y0 = Math.max(0, Math.floor(PY(b)) - 2), x1 = Math.min(BW, Math.ceil(PX(cc)) + 2), y1 = Math.min(BH, Math.ceil(PY(d)) + 2);
+  const w = x1 - x0, h = y1 - y0;
+  const img = IMG || (IMG = new ImageData(BW, BH)), o = img.data;
+  const fd = TG.fx.getImageData(x0, y0, w, h).data, pp = hex(C.paper), Ls = ORDER.map(n => [TG.L[n], LAYERS[n].col, LAYERS[n].alpha]);
+  for (let y = 0; y < h; y++) {
+    const row = (y + y0) * BW + x0;
+    for (let x = 0; x < w; x++) {
+      const i = row + x, j = (y * w + x) * 4, jo = i * 4, g = GRAIN[i], g2 = GRAIN2[i];
+      const pk = (0.985 + 0.03 * g2) * (0.99 + 0.02 * g);
+      let r = pp[0] * pk, gg = pp[1] * pk, bb = pp[2] * (0.985 + 0.03 * g2) * (0.985 + 0.025 * g);
+      const fa = fd[j + 3] / 255;
+      if (fa) { const al = fa * (0.86 + 0.14 * (1 - g * 0.8)); r *= 1 - al + al * fd[j] / 255; gg *= 1 - al + al * fd[j + 1] / 255; bb *= 1 - al + al * fd[j + 2] / 255; }
+      for (let q = 0; q < 3; q++) { const v = Ls[q][0][i]; if (!v) continue;
+        const al = clamp((v * 0.9 - g * 0.85 + 0.32) * 2.1) * Ls[q][2]; if (al <= 0) continue; const col = Ls[q][1];
+        r *= 1 - al + al * col[0]; gg *= 1 - al + al * col[1]; bb *= 1 - al + al * col[2]; }
+      o[jo] = r * 255; o[jo + 1] = gg * 255; o[jo + 2] = bb * 255; o[jo + 3] = 255;
+    }
+  }
+  wx.putImageData(img, 0, 0, x0, y0, w, h);
+  return [x0, y0, w, h];
+}
+
+// ---------- cache of finished marks ----------
+function clearTarget(T) { for (const n of ORDER) T.L[n].fill(0); T.fx.clearRect(0, 0, BW, BH); }
+function renderMarks(t) {
+  let k = 0; while (k < EL.length && t >= EL[k].t0 + EL[k].d) k++;
+  if (cacheK > k) { clearTarget(CACHE); cacheK = 0; }
+  if (cacheK < k) { TG = CACHE; for (let i = cacheK; i < k; i++) EL[i].apply(1); cacheK = k; }
+  let partial = false; for (let i = k; i < EL.length; i++) if (t >= EL[i].t0) { partial = true; break; }
+  if (!partial) { TG = CACHE; return; }
+  for (const n of ORDER) WORK.L[n].set(CACHE.L[n]);
+  WORK.fx.clearRect(0, 0, BW, BH); WORK.fx.drawImage(CACHE.fc, 0, 0);
+  TG = WORK;
+  for (let i = k; i < EL.length; i++) { const e = EL[i]; if (t >= e.t0) e.apply(clamp((t - e.t0) / e.d)); }
+}
+
+// ---------- render ----------
+window.DUR = TO - FROM;
+function renderFull(t) {
+  const c = cam(t);
+  renderMarks(t);
+  const [x0, y0, w, h] = composite(c);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = C.paper; ctx.fillRect(0, 0, W, H);
+  ctx.setTransform(1, 0, 0, 1, W / 2, H / 2); ctx.rotate(c.r); ctx.scale(c.z / S, c.z / S); ctx.translate(-(c.x - X0) * S, -(c.y - Y0) * S);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(WC, x0, y0, w, h, x0, y0, w, h);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  for (const d of DYN) if (t >= d.t0 && t < d.t1) d.draw(t, c);
+  const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.4, W / 2, H / 2, H * 0.85);
+  g.addColorStop(0, 'rgba(120,100,80,0)'); g.addColorStop(1, 'rgba(120,100,80,0.10)');
+  ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.globalCompositeOperation = 'source-over';
+  if (CLEAN) return;
+  drawStylus(t);
+  drawSubs(t);
+}
+window.render = t => renderFull(FROM + t);
+window.CAMAT = cam;
+
+window.TEXTS = t => {
+  t += FROM; const c = cam(t), out = [];
+  EL.forEach((e, i) => { if (e.kind !== 'write' || t < e.t0) return; const [a, b, cc, d] = e.T.box;
+    const cs = [[a, b], [cc, b], [a, d], [cc, d]].map(([x, y]) => toScreen(c, x, y)), bb = bbox(cs);
+    out.push({ id: 'txt' + i, text: e.T.s, x0: bb[0], y0: bb[1], x1: bb[2], y1: bb[3], pass: false }); });
+  return out;
+};
+
+async function boot() {
+  VOC = await (await fetch('voice/cues.json')).json();
+  await Promise.all([['SR', 'ผ่อน 0% Ag'], ['ML', 'ผ่อน 0%']].map(([f, s]) => document.fonts.load(`40px ${f}`, s)));
+  buildGrain();
+  CACHE = mkTarget(); WORK = mkTarget(); TG = CACHE;
+  buildPage();
+  EL.sort((a, b) => (a.t0 + a.d) - (b.t0 + b.d));
+  NIBS = EL.filter(e => e.nib);
+  const ev = [];
+  for (const e of EL) { if (e.kind === 'none' || e.kind === 'clr') continue; const tm = e.t0 + e.d / 2, c = cam(tm), p = e.nib ? e.nib(0.5) : e.wx;
+    ev.push({ t: e.t0, type: e.kind, d: e.d, pan: clamp(toScreen(c, p[0], p[1])[0] / W * 2 - 1, -1, 1) }); }
+  const byStart = NIBS.slice().sort((a, b) => a.t0 - b.t0);
+  byStart.forEach((e, i) => { const prev = byStart.slice(0, i).reduce((m, q) => Math.max(m, q.t0 + q.d), -1); if (e.t0 - prev > 0.1) { const c = cam(e.t0), p = e.nib(0); ev.push({ t: e.t0, type: 'tap', d: 0, pan: clamp(toScreen(c, p[0], p[1])[0] / W * 2 - 1, -1, 1) }); } });
+  ev.push(...SFX, { t: CUE.done, type: 'done', d: 0, pan: 0 });
+  window.EV = ev.filter(e => e.t >= FROM && e.t < TO).map(e => ({ ...e, t: +(e.t - FROM).toFixed(4), d: +e.d.toFixed(4), pan: +e.pan.toFixed(3) }));
+  window.CUE = { bank: CUE.bank, done: CUE.done };
+  window.READY = true;
+}
+boot();
+</script>
+</body></html>
