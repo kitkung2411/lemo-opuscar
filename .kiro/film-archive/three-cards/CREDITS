@@ -1,0 +1,20 @@
+มีบัตรเครดิต 3 ใบ ใช้ใบไหน รูดอะไร? — credits for third-party material
+
+Voice
+- Narration: ElevenLabs text-to-speech, voice "GarnGluay" (W2zHAa9mXG1beuuELFLS), model eleven_v4, generated with the
+  user's own ElevenLabs account. Use is subject to the ElevenLabs terms for that account's plan.
+
+Fonts (SIL Open Font License 1.1; licence files in fonts/)
+- Sriracha, Cadson Demak — https://github.com/google/fonts/tree/main/ofl/sriracha (page lettering)
+- Mali, Cadson Demak — https://github.com/google/fonts/tree/main/ofl/mali (subtitles)
+
+Music samples (all CC0 1.0)
+- FreePats project (freepats.zenvoid.org): bongos, hand claps (world percussion)
+- Karoryfer Samples / sfzinstruments (Sneakybass): jazz double bass
+- Versilian Community Sample Library (Versilian Studios): mbira, vibraphone
+
+Score, foley, drawings and animation: made in code for this film (procedural; no third-party recordings or images).
+Speech check: faster-whisper large-v3-turbo (MIT), used for checking only; not in the film.
+
+Facts: see FACTS.md (KTC rate table; Thairath Money citing the National Credit Bureau and the Bank of Thailand; Stripe).
+Cards A, B and C and their dates are fictional; no real card, brand or logo appears.

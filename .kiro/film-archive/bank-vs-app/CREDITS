@@ -1,0 +1,21 @@
+กู้ธนาคาร vs กู้ผ่านแอป ต่างกันยังไง? — credits for third-party material
+
+Voice
+- Narration: ElevenLabs text-to-speech, voice "GarnGluay" (W2zHAa9mXG1beuuELFLS), model eleven_v4, generated with the
+  user's own ElevenLabs account. Use is subject to the ElevenLabs terms for that account's plan.
+
+Fonts (SIL Open Font License 1.1; licence files in fonts/)
+- Sriracha, Cadson Demak — https://github.com/google/fonts/tree/main/ofl/sriracha (page lettering)
+- Mali, Cadson Demak — https://github.com/google/fonts/tree/main/ofl/mali (subtitles)
+
+Music samples (all CC0 1.0)
+- FreePats project (freepats.zenvoid.org): nylon-string guitar
+- Karoryfer Samples / sfzinstruments (Sneakybass): jazz double bass
+- Versilian Community Sample Library (Versilian Studios): vibraphone, cajón
+- Harp: physical-modelling synthesis made in code (core/audio/pluck.py), no samples
+
+Score, foley, drawings and animation: made in code for this film (procedural; no third-party recordings or images).
+Speech check: faster-whisper large-v3-turbo (MIT), used for checking only; not in the film.
+
+Facts: see FACTS.md (Bank of Thailand notification FPG. 14/2560 and press release No. 64/2020; Thairath Money; MGR Online).
+The bank and the apps in the film are fictional; no real app, brand or logo appears.
